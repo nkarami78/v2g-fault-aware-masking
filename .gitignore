@@ -1,0 +1,48 @@
+# ACN-Data records must not be redistributed: download them with src/fetch_acn.py
+data/raw_acn/
+data/acn_pool_*.npz
+# large or regenerable
+data/fault_dataset.npz
+data/fault_r1.npz
+results/**/*.npz
+results/**/*.joblib
+results/**/*.log
+results/*.png
+# superseded versions
+src_backup*/
+results/archive_v2/
+results/rl/
+results/rl_assumed_sessions/
+results/rl_results*.json
+# per-session outputs (contain individual ACN session times)
+results/r1/main.json
+__pycache__/
+*.pyc
+.env
+results/r1/info.json
+results/r1/gamma.json
+results/r1/soc0.json
+results/r1/param.json
+results/r1/sensor.json
+results/r1/hot.json
+results/r1/caps.json
+results/r1/fault.json
+results/r1/shift.json
+results/r1/econ.json
+results/r1/lmp.json
+results/r1/jpl.json
+data/fault_r1_long.npz
+results/r1/econrl.json
+results/r1/lmprl.json
+# raw downloads (data_prep.py explains the sources; the processed file is included)
+data/raw_caiso/
+data/raw_weather/
+# agents trained with other discount factors, except those of the sensitivity study
+results/rl_r1/*_g0.98_*
+!results/rl_r1/ddqn_s?_deg0.02_g0.98_k1.0*
+!results/rl_r1/risk_s?_deg0.02_g0.98_k1.0*
+!results/r1/scaler.npz
+# superseded
+results/scenario_f.json
+src/eval_smpc.py
+src/evaluate_rl.py
