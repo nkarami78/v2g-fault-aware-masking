@@ -162,7 +162,7 @@ def build(mac, money, pm, neg, tab, fig, plt, C, INK, INK2):
         for k in ("unc", "rule", "mpc", "smpc", "ddqn", "risk", "imit", "dp"):
             rows.append(NAME[k] + "".join(f" & {pm(cells[c].seeds(k))} & {pm(cells[c].eta(k), '{:.1f}')}" for c in ("causal", "retro", "actual")) + " \\\\")
             for c in ("retro", "actual"):
-                mac(f"{c.title()}Obj{KEY[k]}", money(cells[c].m(k))); mac(f"{c.title()}Eta{KEY[k]}", cells[c].eta(k).mean())
+                mac(f"{c.title()}Obj{KEY[k]}", money(cells[c].m(k))); mac(f"{c.title()}Eta{KEY[k]}", cells[c].eta(k).mean()); mac(f"{c.title()}Sh{KEY[k]}", cells[c].m(k, "short_kwh"), "{:.2f}")
                 S.setdefault("information", {}).setdefault(c, {})[NAME[k]] = dict(J=cells[c].m(k), eta=float(cells[c].eta(k).mean()))
         write("info.tex", rows)
 
@@ -217,7 +217,7 @@ def build(mac, money, pm, neg, tab, fig, plt, C, INK, INK2):
                 mac(f"{t}Tmax{KEY[k]}", max(r["tmax"].max() for r in c.d[k]))
                 mac(f"{t}Tm{KEY[k]}", 100 * c.tot(k, "t_masked") / c.tot(k, "steps"), "{:.0f}")
     write("robustness.tex", rows)
-    sess = {k: v for k, v in S["robustness"].items() if not k.startswith("lmp")}
+    sess = {k: v for k, v in S["robustness"].items()}
     for nm, t in (("MPC", "MPC"), ("Stochastic MPC", "SMPC"), ("DDQN", "DDQN"), ("Departure-aware DDQN", "Risk")):
         e = [v[nm]["eta"] for v in sess.values() if nm in v]
         mac("RobMin" + t, min(e), "{:.0f}"); mac("RobMax" + t, max(e), "{:.0f}")
@@ -268,7 +268,7 @@ def build(mac, money, pm, neg, tab, fig, plt, C, INK, INK2):
     if d:
         D, K = ("0.0", "0.02", "0.04", "0.06", "0.08"), ("0.6", "0.7", "0.8", "0.9", "1.0")
         rows = []
-        gain = {}
+        gain, lead = {}, []
         for x in D:
             ref = Cell(d[f"d{x}|k1.0"])
             z = [f"{float(x):.2f}"]
@@ -276,10 +276,13 @@ def build(mac, money, pm, neg, tab, fig, plt, C, INK, INK2):
                 c = Cell(d[f"d{x}|k{k_}"])
                 gs, gd = ref.m("usmpc") - c.m("smpc"), ref.m("udp") - c.m("dp")
                 gain[x, k_] = gs, gd, c.m("smpc", "export"), c.m("dp", "export")
-                z.append(f"{gs:.2f} ({c.m('smpc', 'export'):.1f})")
+                z.append(f"{gs + 0.0 if abs(gs) >= 0.005 else 0.0:.2f} ({c.m('smpc', 'export'):.1f})")
                 S.setdefault("econ", {})[f"deg{x}|export{k_}"] = dict(gain_smpc=gs, gain_dp=gd, export_smpc=c.m("smpc", "export"), export_dp=c.m("dp", "export"),
                     J_mpc=c.m("mpc"), J_smpc=c.m("smpc"), J_dp=c.m("dp"), J_unc=ref.m("unc"), J_risk=c.m("risk") if "risk" in c else None,
                     J_charging_only_smpc=ref.m("usmpc"), J_charging_only_dp=ref.m("udp"))
+                x_, y_ = c.ps("smpc"), c.ps("mpc")
+                lead.append((float((y_ - x_).mean()), float(wilcoxon(x_, y_).pvalue), 100 * (ref.m("unc") - c.m("smpc")) / (ref.m("unc") - c.m("dp")),
+                             100 * (ref.m("unc") - c.m("mpc")) / (ref.m("unc") - c.m("dp"))))
             # smallest credit at which export is worth at least one cent per session (linear interpolation)
             for w, t in ((0, "SMPC"), (1, "DP")):
                 g = [gain[x, k_][w] for k_ in K]; kk = [float(k_) for k_ in K]
@@ -291,10 +294,15 @@ def build(mac, money, pm, neg, tab, fig, plt, C, INK, INK2):
             z.append(f"{ref.m('usmpc'):.2f}")
             rows.append(" & ".join(z) + " \\\\")
         write("econ.tex", rows)
+        for i, t in enumerate(("LeadJ", "LeadP", "LeadEtaSMPC", "LeadEtaMPC")):
+            v = [q[i] for q in lead]
+            mac("Min" + t, sci(min(v)) if i == 1 else min(v), "{:.2f}" if i == 0 else "{:.0f}"); mac("Max" + t, sci(max(v)) if i == 1 else max(v), "{:.2f}" if i == 0 else "{:.0f}")
         rows = []
         for x in ("0.02", "0.04", "0.08"):
             for k_ in ("0.6", "0.8", "1.0"):
                 c = Cell(d[f"d{x}|k{k_}"]); ref = Cell(d[f"d{x}|k1.0"])
+                if "risk" not in c:
+                    continue
                 e = lambda k: 100 * (ref.m("unc") - c.seeds(k)) / (ref.m("unc") - c.m("dp"))
                 rows.append(f"{x} & {k_} & {ref.m('unc'):.2f} & {c.m('dp'):.2f} & {e('mpc')[0]:.0f} & {e('smpc')[0]:.0f} & {pm(e('risk'), '{:.0f}')} & "
                             f"{c.m('mpc', 'export'):.1f} & {c.m('smpc', 'export'):.1f} & {pm(c.seeds('risk', 'export'), '{:.1f}')} \\\\")
